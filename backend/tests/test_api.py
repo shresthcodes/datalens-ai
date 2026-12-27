@@ -15,7 +15,7 @@ def test_health(client):
 def test_upload_cleans_and_indexes(uploaded):
     assert uploaded["table_name"] == "retail_sales"
     assert uploaded["row_count"] == 150
-    assert uploaded["rows_indexed"] == 150
+    assert uploaded["rows_indexed"] == 80  # sample that fits the free-tier limit
     assert len(uploaded["preview"]) == 10
     assert "order_date" in uploaded["cleaning_report"]["date_columns_detected"]
 

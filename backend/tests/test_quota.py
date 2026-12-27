@@ -49,3 +49,38 @@ def test_chat_and_insights_return_friendly_429(client, gemini, uploaded):
     assert insights.status_code == 429
     # dashboard itself needs no AI and keeps working
     assert client.get(f"/api/dashboard/{sid}").status_code == 200
+
+
+def test_waits_as_long_as_google_asks(monkeypatch):
+    waits = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+    attempts = iter([RuntimeError("429 Quota exceeded for requests per minute. retry_delay { seconds: 17 }"), None])
+
+    def fn():
+        err = next(attempts)
+        if err:
+            raise err
+        return "ok"
+
+    assert retry.call_with_retry(fn, "test") == "ok"
+    assert waits == [18]
+
+
+def test_partial_embedding_is_kept(gemini, monkeypatch):
+    import pandas as pd
+    from services import vector_service
+
+    real = gemini.embed_content
+    calls = {"n": 0}
+
+    def flaky(model, content, task_type, **kw):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise RuntimeError("500 internal error")
+        return real(model, content, task_type)
+
+    monkeypatch.setattr("google.generativeai.embed_content", flaky)
+    df = pd.DataFrame({"n": range(80)})
+    sid = "33333333-3333-4333-8333-333333333333"
+    assert vector_service.index_dataset(sid, df) == 50  # first batch kept
+    assert len(vector_service._CACHE[sid]["documents"]) == 50

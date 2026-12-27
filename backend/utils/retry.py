@@ -27,9 +27,20 @@ def _daily_quota_retry_after(message: str) -> int | None | bool:
     return int(match.group(1)) if match else True
 
 
+# Longest wait we accept when Google asks us to slow down (per-minute limits reset within a minute)
+MAX_SERVER_RETRY_DELAY = float(os.getenv("GEMINI_MAX_RETRY_DELAY", "60"))
+
+
+def _server_retry_delay(message: str) -> float | None:
+    match = re.search(r"retry_delay\s*\{\s*seconds:\s*(\d+)", message) or \
+        re.search(r"retry in ([\d.]+)s", message, re.IGNORECASE)
+    return float(match.group(1)) if match else None
+
+
 def call_with_retry(fn, label: str, max_retries: int = 4, base_delay: float = 2.0):
     """
-    Runs fn(), retrying with exponential backoff on short-term 429 rate limits.
+    Runs fn(), retrying on short-term 429 rate limits. When Google says how long to wait
+    (retry_delay), that wait is used (up to a minute); otherwise exponential backoff.
     A daily-quota 429 fails immediately with QuotaExceededError.
     """
     delay = base_delay
@@ -43,9 +54,11 @@ def call_with_retry(fn, label: str, max_retries: int = 4, base_delay: float = 2.
                 logger.warning("Gemini daily quota exceeded during %s", label)
                 raise QuotaExceededError(daily if isinstance(daily, int) and daily is not True else None) from e
             if "429" in message and attempt < max_retries - 1:
+                wait = _server_retry_delay(message)
+                wait = min(wait + 1, MAX_SERVER_RETRY_DELAY) if wait is not None else delay
                 logger.warning("Rate limit (429) during %s, retrying in %.0fs (attempt %d/%d)",
-                               label, delay, attempt + 1, max_retries)
-                time.sleep(delay)
+                               label, wait, attempt + 1, max_retries)
+                time.sleep(wait)
                 delay *= 2
             else:
                 raise

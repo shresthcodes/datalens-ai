@@ -21,7 +21,7 @@ Upload a CSV or Excel file and DataLens AI cleans it, profiles it, builds a KPI 
 
 ## Design limits (on purpose)
 
-- Large files: only up to 2,000 rows (a fixed random sample) are embedded, to keep uploads fast and within Gemini quotas. SQL always runs on the **full** table.
+- Only a fixed random sample of up to 80 rows is embedded (each row counts against the Gemini per-minute embedding limit, so this fits the free tier; raise `MAX_INDEX_ROWS` with a paid key). If Gemini asks the app to slow down, it waits as long as Gemini says; if embedding stops part-way, the rows already embedded are kept. SQL always runs on the **full** table.
 - If embedding fails (for example, the Gemini quota is used up), the upload still works and chat falls back to schema-only prompts.
 - Sessions and uploaded data are deleted after 24 hours. On Render's free tier the disk is also reset on redeploy; the app then asks the user to upload again.
 - No user accounts: a session is identified by a random UUID.
@@ -80,7 +80,7 @@ All optional except `GEMINI_API_KEY`; see `backend/.env.example`.
 | `GEMINI_API_KEY` | — | Gemini API key |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | Model for SQL, summaries and insights |
 | `ALLOWED_ORIGINS` | localhost + the Vercel site | Browser origins allowed by CORS |
-| `MAX_INDEX_ROWS` | `2000` | Rows embedded per upload |
+| `MAX_INDEX_ROWS` | `80` | Rows embedded per upload |
 | `SESSION_TTL_HOURS` | `24` | When uploaded data is deleted |
 | `QUERY_TIMEOUT_SECONDS` | `5` | Time limit for one SQL query |
 | `GEMINI_TIMEOUT_SECONDS` | `30` | Time limit for one Gemini call |

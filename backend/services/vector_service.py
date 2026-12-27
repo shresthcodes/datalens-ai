@@ -22,7 +22,9 @@ logger = logging.getLogger("datalens")
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-001")
 # Embedding every row of a 10MB file would take thousands of API calls; a sample is enough to show
 # the model what real values look like (the SQL itself still runs on the full table).
-MAX_INDEX_ROWS = int(os.getenv("MAX_INDEX_ROWS", "2000"))
+# Each row counts as one request against Gemini's per-minute embedding limit, so the default stays
+# well inside the free tier; raise it with a paid key.
+MAX_INDEX_ROWS = int(os.getenv("MAX_INDEX_ROWS", "80"))
 EMBED_BATCH_SIZE = 50
 
 # Cache of loaded vectors: session_id -> {"embeddings": np.ndarray, "documents": list[str]}
@@ -37,16 +39,28 @@ def _configure():
     genai.configure(api_key=api_key)
 
 
-def get_gemini_embeddings(texts: list[str], task_type: str = "retrieval_document") -> list[list[float]]:
+def get_gemini_embeddings(texts: list[str], task_type: str = "retrieval_document",
+                          allow_partial: bool = False) -> list[list[float]]:
+    """
+    Embeds texts in batches. With allow_partial, a failure after some batches succeeded returns
+    the embeddings gathered so far instead of throwing them away.
+    """
     _configure()
     embeddings: list[list[float]] = []
     for i in range(0, len(texts), EMBED_BATCH_SIZE):
         batch = texts[i:i + EMBED_BATCH_SIZE]
-        response = call_with_retry(
-            lambda: genai.embed_content(model=EMBEDDING_MODEL, content=batch, task_type=task_type,
-                                       request_options=REQUEST_OPTIONS),
-            "batch embedding",
-        )
+        try:
+            response = call_with_retry(
+                lambda: genai.embed_content(model=EMBEDDING_MODEL, content=batch, task_type=task_type,
+                                           request_options=REQUEST_OPTIONS),
+                "batch embedding",
+            )
+        except Exception:
+            if allow_partial and embeddings:
+                logger.warning("Embedding stopped after %d of %d rows; keeping the partial index",
+                               len(embeddings), len(texts))
+                return embeddings
+            raise
         embeddings.extend(response["embedding"])
     return embeddings
 
@@ -62,7 +76,8 @@ def index_dataset(session_id: str, df: pd.DataFrame) -> int:
     """Embeds (a sample of) the rows and saves them to disk. Returns the number of rows indexed."""
     sample = df if len(df) <= MAX_INDEX_ROWS else df.sample(n=MAX_INDEX_ROWS, random_state=42)
     documents = rows_to_documents(sample)
-    embeddings = np.asarray(get_gemini_embeddings(documents), dtype=np.float32)
+    embeddings = np.asarray(get_gemini_embeddings(documents, allow_partial=True), dtype=np.float32)
+    documents = documents[:len(embeddings)]
 
     base = get_vectors_base(session_id)
     np.save(base + ".npy", embeddings)
@@ -107,6 +122,7 @@ def query_context(session_id: str, query: str, n_results: int = 5) -> list[str]:
         lambda: genai.embed_content(model=EMBEDDING_MODEL, content=query, task_type="retrieval_query",
                                        request_options=REQUEST_OPTIONS),
         "query embedding",
+        max_retries=2,  # keep chat responsive; without context it still works
     )
     query_embedding = np.asarray(response["embedding"], dtype=np.float32)
     return [data["documents"][i] for i in top_k_cosine(data["embeddings"], query_embedding, n_results)]
