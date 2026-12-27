@@ -25,3 +25,4 @@ class UploadResponse(BaseModel):
     columns: list[ColumnInfo]
     preview: list[dict[str, Any]]
     cleaning_report: CleaningReport
+    rows_indexed: int = 0  # rows embedded for semantic retrieval (0 if embedding was unavailable)

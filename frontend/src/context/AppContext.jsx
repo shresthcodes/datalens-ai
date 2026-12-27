@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react';
+import { SESSION_EXPIRED_EVENT } from '../services/api';
 
 export const AppContext = createContext();
 
@@ -20,6 +21,9 @@ export const AppProvider = ({ children }) => {
 
   // Current sub-navigation page tab
   const [activeTab, setActiveTab] = useState('dashboard');
+
+  // Message shown on the upload screen when an old session was cleared
+  const [sessionNotice, setSessionNotice] = useState(null);
 
   const setSessionId = (id) => {
     if (id) {
@@ -52,6 +56,20 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('theme', theme);
   }, [theme]);
 
+  // The backend forgot this session (expired or server reset): drop it and ask for a fresh upload
+  useEffect(() => {
+    const onExpired = () => {
+      const oldId = localStorage.getItem('datalens_session_id');
+      if (oldId) localStorage.removeItem(`datalens_chat_history_${oldId}`);
+      setSessionId(null);
+      setUploadedFile(null);
+      setActiveTab('dashboard');
+      setSessionNotice('Your previous session has expired. Please upload your file again to continue.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
@@ -75,6 +93,8 @@ export const AppProvider = ({ children }) => {
         activeTab,
         setActiveTab,
         resetSession,
+        sessionNotice,
+        setSessionNotice,
       }}
     >
       {children}

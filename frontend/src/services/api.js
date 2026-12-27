@@ -1,14 +1,33 @@
 import axios from 'axios';
 
-// Base API config (Vite proxies /api to backend port in development)
-const API_BASE = import.meta.env.DEV ? '' : 'https://datalens-ai-oyt0.onrender.com';
+// In development Vite proxies /api to the local backend. In production the backend lives on
+// Render; VITE_API_URL can point a build at a different backend.
+export const API_BASE = import.meta.env.DEV
+  ? ''
+  : (import.meta.env.VITE_API_URL || 'https://datalens-ai-oyt0.onrender.com').replace(/\/$/, '');
+
+// Fired when the backend no longer knows our session (expired after 24h, or the server's
+// disk was reset on redeploy). AppContext listens and sends the user back to upload.
+export const SESSION_EXPIRED_EVENT = 'datalens:session-expired';
 
 const apiClient = axios.create({
   baseURL: API_BASE,
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 120000,
 });
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const detail = error.response?.data?.detail;
+    if (error.response?.status === 404 && typeof detail === 'string' && detail.startsWith('Session not found')) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const api = {
   /**
@@ -55,9 +74,10 @@ export const api = {
   },
 
   /**
-   * Returns export download link.
+   * Returns the export download link (absolute in production, so it reaches the backend
+   * and not the static frontend host).
    */
   getExportUrl: (sessionId, format = 'csv') => {
-    return `/api/export/${sessionId}?format=${format}`;
+    return `${API_BASE}/api/export/${encodeURIComponent(sessionId)}?format=${format}`;
   },
 };

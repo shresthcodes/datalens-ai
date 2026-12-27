@@ -1,15 +1,14 @@
 import datetime
 from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import StreamingResponse
 import io
-from services.sqlite_service import get_session, execute_query
+from services.sqlite_service import get_session, read_table
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
 @router.get("/{session_id}")
-async def export_data(
+def export_data(
     session_id: str,
-    format: str = Query("csv", regex="^(csv|json)$")
+    format: str = Query("csv", pattern="^(csv|json)$")
 ):
     """
     Exports the cleaned dataset for a session as a downloadable CSV or JSON file.
@@ -26,7 +25,7 @@ async def export_data(
     
     # 2. Retrieve dataset from SQLite
     try:
-        df = execute_query(session_id, f"SELECT * FROM {table_name}")
+        df = read_table(session_id, table_name)
         # Drop the auto-generated SQLite index column if it was saved
         if "index" in df.columns:
             df = df.drop(columns=["index"])

@@ -1,10 +1,12 @@
-import os
-import re
-import time
 import json
+import logging
+import re
 import pandas as pd
 import numpy as np
 from services.gemini_service import get_model
+from utils.retry import call_with_retry
+
+logger = logging.getLogger("datalens")
 
 def generate_insights_summary(df: pd.DataFrame) -> str:
     """
@@ -36,7 +38,7 @@ def generate_insights_summary(df: pd.DataFrame) -> str:
             
     # 2. Descriptive stats for categorical columns
     if cat_cols:
-        summary_parts.append("\nCategorical Column Cardinatlity & Top Frequencies:")
+        summary_parts.append("\nCategorical Column Cardinality & Top Frequencies:")
         for col in cat_cols:
             unique_cnt = df[col].nunique()
             # Get top 3 frequent values as a dictionary
@@ -93,21 +95,7 @@ Example output format:
 ]
 """
     
-    response_text = ""
-    max_retries = 5
-    retry_delay = 2
-    for attempt in range(max_retries):
-        try:
-            response = model.generate_content(prompt)
-            response_text = response.text.strip()
-            break
-        except Exception as e:
-            if "429" in str(e) and attempt < max_retries - 1:
-                print(f"Rate limit (429) hit during insights generation. Retrying in {retry_delay}s... (Attempt {attempt+1}/{max_retries})")
-                time.sleep(retry_delay)
-                retry_delay *= 2
-            else:
-                raise e
+    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "insights generation")
                 
     # Parse JSON list safely
     try:
@@ -120,7 +108,7 @@ Example output format:
         if isinstance(insights_list, list):
             return [str(item) for item in insights_list]
     except Exception as err:
-        print(f"Failed parsing Gemini insights JSON: {str(err)}. Raw: {response_text}")
+        logger.warning("Failed parsing Gemini insights JSON: %s", err)
         
     # Fallback line-by-line parsing if JSON structure was not returned
     lines = [line.strip().lstrip("-*\"' ").rstrip("\",' ") for line in response_text.split("\n") if line.strip()]

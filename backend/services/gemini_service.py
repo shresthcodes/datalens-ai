@@ -1,8 +1,11 @@
 import os
 import re
-import time
 import pandas as pd
 import google.generativeai as genai
+
+from utils.retry import call_with_retry
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 def get_model():
     """Configures and returns the gemini model."""
@@ -11,7 +14,7 @@ def get_model():
         raise ValueError("GEMINI_API_KEY is not configured. Please set the environment variable in backend/.env.")
         
     genai.configure(api_key=api_key)
-    return genai.GenerativeModel("gemini-3.5-flash")
+    return genai.GenerativeModel(GEMINI_MODEL)
 
 def generate_sql(schema_info: str, rag_context: str, user_question: str, table_name: str) -> str:
     """
@@ -41,22 +44,7 @@ Rules:
 5. Return ONLY the raw SQL query. Do not wrap it in explanation, do not include markdown code block syntax (like ```sql), and do not add trailing markdown. Just start the output with SELECT.
 """
     
-    # Retry logic for 429 rate limit
-    response_text = ""
-    max_retries = 5
-    retry_delay = 2
-    for attempt in range(max_retries):
-        try:
-            response = model.generate_content(prompt)
-            response_text = response.text.strip()
-            break
-        except Exception as e:
-            if "429" in str(e) and attempt < max_retries - 1:
-                print(f"Rate limit (429) hit during SQL generation. Retrying in {retry_delay}s... (Attempt {attempt+1}/{max_retries})")
-                time.sleep(retry_delay)
-                retry_delay *= 2
-            else:
-                raise e
+    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "SQL generation")
                 
     # Strip markdown block formatting if present
     sql_match = re.search(r"```sql\s*(.*?)\s*```", response_text, re.IGNORECASE | re.DOTALL)
@@ -69,7 +57,9 @@ Rules:
         else:
             sql_query = response_text
             
-    sql_query = sql_query.strip().replace(";", "") # Strip semi-colon to allow wrapper paging limit control if needed
+    # Only a trailing semicolon is removed; a semicolon in the middle means a second statement,
+    # which validate_sql_query rejects.
+    sql_query = sql_query.strip().rstrip(";").strip()
     return sql_query
 
 def summarize_answer(question: str, query_results_df: pd.DataFrame) -> str:
@@ -102,21 +92,6 @@ Guidelines:
 - Do not mention technical terms like "SQL", "query", "database", "table", or "dataframe".
 """
     
-    # Retry logic for 429 rate limit
-    response_text = ""
-    max_retries = 5
-    retry_delay = 2
-    for attempt in range(max_retries):
-        try:
-            response = model.generate_content(prompt)
-            response_text = response.text.strip()
-            break
-        except Exception as e:
-            if "429" in str(e) and attempt < max_retries - 1:
-                print(f"Rate limit (429) hit during answer summarization. Retrying in {retry_delay}s... (Attempt {attempt+1}/{max_retries})")
-                time.sleep(retry_delay)
-                retry_delay *= 2
-            else:
-                raise e
+    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "answer summarization")
                 
     return response_text

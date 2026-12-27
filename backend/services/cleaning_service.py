@@ -2,6 +2,16 @@ import pandas as pd
 import numpy as np
 import re
 
+def normalize_column_name(col: str) -> str:
+    """'Revenue (₹)' -> 'revenue', 'Order-Date' -> 'order_date', '2024 Sales' -> 'col_2024_sales'."""
+    normalized = str(col).lower().replace(" ", "_").replace("-", "_")
+    normalized = re.sub(r"[^a-z0-9_]", "", normalized)
+    normalized = re.sub(r"_+", "_", normalized).strip("_")
+    if normalized and normalized[0].isdigit():
+        normalized = f"col_{normalized}"
+    return normalized
+
+
 def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """
     Cleans the input DataFrame and generates a cleaning/health profiling report.
@@ -104,21 +114,20 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             # Strip string columns
             cleaned_df[col] = cleaned_df[col].astype(str).str.strip()
 
-    # 8. Normalize column names: lowercase, alphanumeric + underscores
+    # 8. Normalize column names: lowercase, alphanumeric + underscores, unique
     original_cleaned_cols = list(cleaned_df.columns)
     normalized_cols = []
     for col in cleaned_df.columns:
-        normalized = col.lower()
-        normalized = normalized.replace(" ", "_").replace("-", "_")
-        normalized = re.sub(r"[^a-z0-9_]", "", normalized)
-        # Ensure name doesn't start with numbers (SQL safe)
-        if normalized and normalized[0].isdigit():
-            normalized = f"col_{normalized}"
-        # Ensure column name isn't empty after stripping
+        normalized = normalize_column_name(col)
         if not normalized:
             normalized = f"col_{len(normalized_cols)}"
-        normalized_cols.append(normalized)
-        
+        # Two headers can normalise to the same name ("Sales" and "sales "); SQLite needs unique names
+        candidate, n = normalized, 2
+        while candidate in normalized_cols:
+            candidate = f"{normalized}_{n}"
+            n += 1
+        normalized_cols.append(candidate)
+
     cleaned_df.columns = normalized_cols
     
     # Map the detected date columns and null filled keys using ONLY surviving columns
@@ -130,9 +139,7 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     # Normalize dropped columns individually since they are not in the mapping dictionary
     normalized_dropped_cols = []
     for col in columns_dropped:
-        normalized = col.lower().replace(" ", "_").replace("-", "_")
-        normalized = re.sub(r"[^a-z0-9_]", "", normalized)
-        normalized_dropped_cols.append(normalized)
+        normalized_dropped_cols.append(normalize_column_name(col))
 
     # Convert Datetime fields back to string ISO-8859 formatting for easy SQLite insertion
     for col in normalized_date_cols:

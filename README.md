@@ -1,54 +1,87 @@
 # DataLens AI — Intelligent Business Analytics Platform
 
-DataLens AI is a self-cleaning business analytics dashboard and AI-powered natural language chat interface. It enables non-technical business users to drag and drop CSV or Excel files and instantly receive data profiles, automated metric KPIs, distribution charts, and answer conversational questions.
+Upload a CSV or Excel file and DataLens AI cleans it, profiles it, builds a KPI dashboard and lets you ask questions about it in plain English.
 
-It generates safe SQL SELECT statements using Gemini 1.5 Flash, queries in-memory RAG context rows using ChromaDB, and displays text answers alongside interactive tables and charts.
+**Live:** [datalensplatform.vercel.app](https://datalensplatform.vercel.app) (frontend on Vercel, FastAPI backend on Render)
 
-## Core Features
-1. **Auto Data Cleaning & Profiling**: Normalizes headers, drops empty columns, fills null values with column medians/unknown indicators, removes duplicates, and parses datetimes.
-2. **Auto KPI Dashboard**: Generates cards for metrics (averages, counts, sums) and renders Bar, Area Line, Pie, and Correlation Heatmap charts using Recharts and Tailwind CSS.
-3. **AI Data Chat Panel**: Converses with datasets in plain English. Translates questions to SQLite queries, performs database execution, and summarizes outputs.
-4. **Safety Verification Guards**: Inspects generated queries for SQL injection attempts, blocks stacked operations, and enforces SELECT-only execution.
-5. **PNG Chart Exporting**: Captures dashboard charts directly to PNG images using `html2canvas` for reports.
+## How a question is answered
 
----
+1. **Retrieve.** On upload, rows are turned into text (`column: value | ...`) and embedded with Gemini (`gemini-embedding-001`). Embeddings are saved next to the session's database. At question time the question is embedded too, and the 5 most similar rows are found with **cosine similarity in NumPy** (no external vector database).
+2. **Generate.** Gemini gets the table schema, those 5 real rows and the question, and writes one SQLite `SELECT` statement.
+3. **Check.** The SQL must be a single `SELECT` / `WITH ... SELECT` statement with no write keywords and no stacked statements.
+4. **Run safely.** The query runs on a **read-only** SQLite connection, with a 5-second time limit and a 1,000-row cap, so even a query that slipped past step 3 cannot change data or hang the server.
+5. **Explain.** Gemini summarises the result in 1–2 business sentences; 2-column results also get a bar or line chart.
 
-## Getting Started
+## Features
 
-### 1. Add Gemini API Key
-Rename `backend/.env.example` to `backend/.env` and paste your key:
-```env
-PORT=8000
-GEMINI_API_KEY=your_gemini_api_key_here
-```
+- **Auto cleaning:** normalises headers, drops empty columns, removes duplicates, parses dates, turns currency text such as `₹1,200` into numbers, fills gaps with medians or `Unknown`. Every step is listed in a cleaning report.
+- **Auto dashboard:** KPI cards, bar, line, pie and correlation heatmap (Recharts).
+- **AI insights:** Pandas computes statistics first; Gemini turns them into 3–4 plain-English insights.
+- **Export:** cleaned dataset as CSV or JSON, charts as PNG.
 
-### 2. Run Backend API Server
+## Design limits (on purpose)
+
+- Large files: only up to 2,000 rows (a fixed random sample) are embedded, to keep uploads fast and within Gemini quotas. SQL always runs on the **full** table.
+- If embedding fails (for example, the Gemini quota is used up), the upload still works and chat falls back to schema-only prompts.
+- Sessions and uploaded data are deleted after 24 hours. On Render's free tier the disk is also reset on redeploy; the app then asks the user to upload again.
+- No user accounts: a session is identified by a random UUID.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Backend | Python 3.11, FastAPI, Pandas, NumPy, SQLite, `google-generativeai` |
+| Frontend | React 18, Vite, Tailwind CSS, Recharts, Axios, html2canvas |
+| Tests / CI | pytest + FastAPI TestClient (Gemini is faked, no API key needed), GitHub Actions |
+| Hosting | Render (API), Vercel (frontend) |
+
+## Run locally
+
+### 1. Backend
+
 ```powershell
 cd backend
 python -m venv venv
-# On Windows:
-.\venv\Scripts\activate
-# On macOS/Linux:
-source venv/bin/activate
-
+.\venv\Scripts\activate        # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+copy .env.example .env         # then put your GEMINI_API_KEY in .env
 uvicorn main:app --reload --port 8000
 ```
-API Documentation: `http://localhost:8000/docs`
 
-### 3. Run React Frontend
+API docs: http://localhost:8000/docs
+
+### 2. Frontend
+
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Client URL: `http://localhost:5173`
 
----
+Open http://localhost:5173. Vite forwards `/api` calls to the backend. A sample file, `retail_sales.csv`, is in the repository root.
 
-## Running Verification Tests
-To run the automated data processing and safety tests:
+## Tests
+
 ```powershell
-python backend/scratch/test_pipeline.py
+cd backend
+pip install -r requirements-dev.txt
+pytest
 ```
-This tests parsing, SQL safety guards, and SQLite insertion with the provided mock dataset `retail_sales.csv`.
+
+The suite covers SQL safety rules, the cleaning pipeline, retrieval (including after a restart), the full upload → dashboard → chat → export flow, read-only enforcement, the query time limit, session expiry and CORS. CI runs it, together with the frontend build, on every push and pull request.
+
+## Configuration
+
+All optional except `GEMINI_API_KEY`; see `backend/.env.example`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | — | Gemini API key |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Model for SQL, summaries and insights |
+| `ALLOWED_ORIGINS` | localhost + the Vercel site | Browser origins allowed by CORS |
+| `MAX_INDEX_ROWS` | `2000` | Rows embedded per upload |
+| `SESSION_TTL_HOURS` | `24` | When uploaded data is deleted |
+| `QUERY_TIMEOUT_SECONDS` | `5` | Time limit for one SQL query |
+| `DATALENS_DATA_DIR` | `backend/data` | Where databases and embeddings are stored |
+
+Frontend: `VITE_API_URL` points a production build at a different backend.

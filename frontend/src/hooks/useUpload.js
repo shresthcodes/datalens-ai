@@ -3,7 +3,7 @@ import { AppContext } from '../context/AppContext';
 import { api } from '../services/api';
 
 export const useUpload = () => {
-  const { setSessionId, setUploadedFile } = useContext(AppContext);
+  const { setSessionId, setUploadedFile, setSessionNotice } = useContext(AppContext);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -30,6 +30,7 @@ export const useUpload = () => {
       const data = await api.uploadFile(file);
       
       // Update global context states
+      setSessionNotice(null);
       setSessionId(data.session_id);
       setUploadedFile({
         filename: data.filename,

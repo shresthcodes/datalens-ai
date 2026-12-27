@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from services.sqlite_service import get_session, execute_query
+from services.sqlite_service import get_session, read_table
 from services.chart_service import generate_dashboard_data
 from services.insights_service import generate_ai_insights
 from models.dashboard_models import DashboardResponse, KPICard, ChartConfig, PieChartConfig, HeatmapConfig
@@ -7,7 +7,7 @@ from models.dashboard_models import DashboardResponse, KPICard, ChartConfig, Pie
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 @router.get("/{session_id}", response_model=DashboardResponse)
-async def get_dashboard(session_id: str):
+def get_dashboard(session_id: str):
     """
     Retrieves visual configurations (KPIs, Charts, Heatmaps) for a session.
     Retrieves data from SQLite, triggers aggregation and builds dashboard charts.
@@ -24,7 +24,7 @@ async def get_dashboard(session_id: str):
     
     # 2. Retrieve entire dataset from SQLite for aggregation
     try:
-        df = execute_query(session_id, f"SELECT * FROM {table_name}")
+        df = read_table(session_id, table_name)
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -75,7 +75,7 @@ async def get_dashboard(session_id: str):
     )
 
 @router.get("/insights/{session_id}")
-async def get_insights(session_id: str):
+def get_insights(session_id: str):
     """
     Computes statistical profiling and prompts Gemini for business insights.
     """
@@ -88,7 +88,7 @@ async def get_insights(session_id: str):
         
     table_name = session_info["table_name"]
     try:
-        df = execute_query(session_id, f"SELECT * FROM {table_name}")
+        df = read_table(session_id, table_name)
     except Exception as e:
         raise HTTPException(
             status_code=500,

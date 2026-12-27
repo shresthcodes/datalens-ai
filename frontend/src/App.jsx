@@ -8,7 +8,7 @@ import DataPreview from './components/upload/DataPreview';
 import ChatPanel from './components/chat/ChatPanel';
 
 const AppContent = () => {
-  const { sessionId, activeTab } = useContext(AppContext);
+  const { sessionId, activeTab, sessionNotice, setSessionNotice } = useContext(AppContext);
 
   if (!sessionId) {
     return (
@@ -36,6 +36,12 @@ const AppContent = () => {
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#0f172a_1px,transparent_1px),linear-gradient(to_bottom,#0f172a_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60"></div>
           
           <div className="max-w-4xl w-full relative z-10">
+            {sessionNotice && (
+              <div role="status" className="mb-4 flex items-start justify-between gap-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                <span>{sessionNotice}</span>
+                <button onClick={() => setSessionNotice(null)} className="text-amber-300 hover:text-amber-100" aria-label="Dismiss">✕</button>
+              </div>
+            )}
             <UploadZone />
           </div>
         </main>

@@ -26,7 +26,7 @@ const ChatPanel = () => {
         <div>
           <h2 className="text-xl font-bold tracking-tight">AI Data Chat Panel</h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Ask analytical questions about your sales data. Gemini generates SQLite queries for you.
+            Ask questions about your data in plain English. Gemini writes the SQL for you.
           </p>
         </div>
 

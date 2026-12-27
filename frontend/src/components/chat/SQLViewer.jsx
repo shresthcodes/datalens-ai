@@ -5,23 +5,19 @@ const SQLViewer = ({ sql }) => {
 
   if (!sql) return null;
 
-  // Simple token highlight formatter
-  const highlightSQL = (query) => {
-    const keywords = [
-      'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'JOIN', 
-      'LEFT JOIN', 'INNER JOIN', 'ON', 'AND', 'OR', 'AS', 'SUM', 'AVG', 
-      'COUNT', 'MAX', 'MIN', 'DESC', 'ASC', 'IN', 'LIKE', 'HAVING'
-    ];
-    
-    // Split query by word boundaries
-    let formatted = query;
-    keywords.forEach((keyword) => {
-      const regex = new RegExp(`\\b${keyword}\\b`, 'g');
-      formatted = formatted.replace(regex, `<span class="text-indigo-400 font-bold">${keyword}</span>`);
-    });
-    
-    return formatted;
-  };
+  // The SQL comes from the AI, so it is HTML-escaped before keywords are wrapped in spans.
+  const escapeHtml = (text) =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const KEYWORD_PATTERN = new RegExp(
+    '\\b(LEFT JOIN|INNER JOIN|GROUP BY|ORDER BY|SELECT|FROM|WHERE|LIMIT|JOIN|WITH|ON|AND|OR|AS|SUM|AVG|' +
+      'COUNT|MAX|MIN|DESC|ASC|IN|LIKE|HAVING|DISTINCT|CASE|WHEN|THEN|ELSE|END)\\b',
+    'gi'
+  );
+
+  const highlightSQL = (query) =>
+    escapeHtml(query).replace(KEYWORD_PATTERN, (kw) => `<span class="text-indigo-400 font-bold">${kw}</span>`);
 
   return (
     <div className="border border-slate-200 dark:border-slate-800/80 rounded-xl overflow-hidden text-xs bg-slate-50 dark:bg-slate-900 shadow-sm max-w-full">
