@@ -33,8 +33,9 @@ class FakeGemini:
         self.sql = "SELECT region, SUM(revenue) AS total_revenue FROM retail_sales GROUP BY region ORDER BY total_revenue DESC"
         self.embed_calls = 0
         self.last_sql_prompt = ""
+        self.fail_with = None
 
-    def embed_content(self, model, content, task_type):
+    def embed_content(self, model, content, task_type, **kwargs):
         self.embed_calls += 1
         if isinstance(content, list):
             return {"embedding": [fake_vector(t) for t in content]}
@@ -48,7 +49,9 @@ class FakeGemini:
                 self.text = text
 
         class _Model:
-            def generate_content(self, prompt):
+            def generate_content(self, prompt, **kwargs):
+                if fake.fail_with:
+                    raise RuntimeError(fake.fail_with)
                 if "expert SQL analyst" in prompt:
                     fake.last_sql_prompt = prompt
                     return _Resp(f"```sql\n{fake.sql};\n```")

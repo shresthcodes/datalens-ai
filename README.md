@@ -25,6 +25,7 @@ Upload a CSV or Excel file and DataLens AI cleans it, profiles it, builds a KPI 
 - If embedding fails (for example, the Gemini quota is used up), the upload still works and chat falls back to schema-only prompts.
 - Sessions and uploaded data are deleted after 24 hours. On Render's free tier the disk is also reset on redeploy; the app then asks the user to upload again.
 - No user accounts: a session is identified by a random UUID.
+- Gemini quota: on the free tier the generation model allows only a small number of requests per day (each chat question uses 2, each dashboard insights load 1). When the daily quota is used up the API answers at once with a clear 429 message instead of retrying; the dashboard, cleaning and export keep working because they need no AI. Use a paid key or set `GEMINI_MODEL` to a model with a higher limit for real traffic.
 
 ## Tech stack
 
@@ -82,6 +83,7 @@ All optional except `GEMINI_API_KEY`; see `backend/.env.example`.
 | `MAX_INDEX_ROWS` | `2000` | Rows embedded per upload |
 | `SESSION_TTL_HOURS` | `24` | When uploaded data is deleted |
 | `QUERY_TIMEOUT_SECONDS` | `5` | Time limit for one SQL query |
+| `GEMINI_TIMEOUT_SECONDS` | `30` | Time limit for one Gemini call |
 | `DATALENS_DATA_DIR` | `backend/data` | Where databases and embeddings are stored |
 
 Frontend: `VITE_API_URL` points a production build at a different backend.

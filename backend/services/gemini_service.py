@@ -3,7 +3,7 @@ import re
 import pandas as pd
 import google.generativeai as genai
 
-from utils.retry import call_with_retry
+from utils.retry import REQUEST_OPTIONS, call_with_retry
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
@@ -44,7 +44,7 @@ Rules:
 5. Return ONLY the raw SQL query. Do not wrap it in explanation, do not include markdown code block syntax (like ```sql), and do not add trailing markdown. Just start the output with SELECT.
 """
     
-    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "SQL generation")
+    response_text = call_with_retry(lambda: model.generate_content(prompt, request_options=REQUEST_OPTIONS).text.strip(), "SQL generation")
                 
     # Strip markdown block formatting if present
     sql_match = re.search(r"```sql\s*(.*?)\s*```", response_text, re.IGNORECASE | re.DOTALL)
@@ -92,6 +92,6 @@ Guidelines:
 - Do not mention technical terms like "SQL", "query", "database", "table", or "dataframe".
 """
     
-    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "answer summarization")
+    response_text = call_with_retry(lambda: model.generate_content(prompt, request_options=REQUEST_OPTIONS).text.strip(), "answer summarization")
                 
     return response_text

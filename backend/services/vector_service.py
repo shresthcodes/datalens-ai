@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import google.generativeai as genai
 
-from utils.retry import call_with_retry
+from utils.retry import REQUEST_OPTIONS, call_with_retry
 from utils.session import get_vectors_base
 
 logger = logging.getLogger("datalens")
@@ -43,7 +43,8 @@ def get_gemini_embeddings(texts: list[str], task_type: str = "retrieval_document
     for i in range(0, len(texts), EMBED_BATCH_SIZE):
         batch = texts[i:i + EMBED_BATCH_SIZE]
         response = call_with_retry(
-            lambda: genai.embed_content(model=EMBEDDING_MODEL, content=batch, task_type=task_type),
+            lambda: genai.embed_content(model=EMBEDDING_MODEL, content=batch, task_type=task_type,
+                                       request_options=REQUEST_OPTIONS),
             "batch embedding",
         )
         embeddings.extend(response["embedding"])
@@ -103,7 +104,8 @@ def query_context(session_id: str, query: str, n_results: int = 5) -> list[str]:
         return []
     _configure()
     response = call_with_retry(
-        lambda: genai.embed_content(model=EMBEDDING_MODEL, content=query, task_type="retrieval_query"),
+        lambda: genai.embed_content(model=EMBEDDING_MODEL, content=query, task_type="retrieval_query",
+                                       request_options=REQUEST_OPTIONS),
         "query embedding",
     )
     query_embedding = np.asarray(response["embedding"], dtype=np.float32)

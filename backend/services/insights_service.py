@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import numpy as np
 from services.gemini_service import get_model
-from utils.retry import call_with_retry
+from utils.retry import REQUEST_OPTIONS, call_with_retry
 
 logger = logging.getLogger("datalens")
 
@@ -95,7 +95,7 @@ Example output format:
 ]
 """
     
-    response_text = call_with_retry(lambda: model.generate_content(prompt).text.strip(), "insights generation")
+    response_text = call_with_retry(lambda: model.generate_content(prompt, request_options=REQUEST_OPTIONS).text.strip(), "insights generation")
                 
     # Parse JSON list safely
     try:

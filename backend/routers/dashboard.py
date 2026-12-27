@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from services.sqlite_service import get_session, read_table
 from services.chart_service import generate_dashboard_data
 from services.insights_service import generate_ai_insights
+from utils.retry import QuotaExceededError
 from models.dashboard_models import DashboardResponse, KPICard, ChartConfig, PieChartConfig, HeatmapConfig
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -98,6 +99,8 @@ def get_insights(session_id: str):
     try:
         insights = generate_ai_insights(df)
         return {"session_id": session_id, "insights": insights}
+    except QuotaExceededError as qe:
+        raise HTTPException(status_code=429, detail=str(qe))
     except Exception as e:
         raise HTTPException(
             status_code=500,

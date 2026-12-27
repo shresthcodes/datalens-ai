@@ -9,6 +9,7 @@ from services.gemini_service import generate_sql, summarize_answer
 from services.sqlite_service import QUERY_TIMEOUT_SECONDS, execute_query, get_session, quote_identifier
 from services.vector_service import query_context
 from utils.session import get_db_path
+from utils.retry import QuotaExceededError
 from utils.validators import validate_sql_query
 
 logger = logging.getLogger("datalens")
@@ -78,6 +79,8 @@ def process_chat(request: ChatRequest):
     try:
         sql_query = generate_sql(schema_info=schema_str, rag_context=rag_context,
                                  user_question=question, table_name=table_name)
+    except QuotaExceededError as qe:
+        raise HTTPException(status_code=429, detail=str(qe))
     except ValueError as ve:
         raise HTTPException(status_code=503, detail=str(ve))
     except Exception as e:
